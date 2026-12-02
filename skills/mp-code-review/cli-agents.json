@@ -1,24 +1,30 @@
 {
   "default_reviewers": ["grok", "codex", "claude"],
+  "sandbox": {
+    "setup": "python3.12 -m venv .venv && .venv/bin/pip install -q -e . -r requirements-dev.txt"
+  },
   "agents": {
     "claude": {
       "family": "claude",
-      "description": "Claude Code 獨立唯讀審查，只提供 Read、Glob、Grep；僅在子程序移除巢狀會話標記。",
-      "command": ["env", "-u", "CLAUDECODE", "claude", "--print", "--restricted", "--no-session-persistence", "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--disable-slash-commands", "--output-format", "text"],
-      "stdin": "brief"
+      "description": "Claude Code 唯讀審查（尚未改為可執行指令），只提供 Read、Glob、Grep。",
+      "command": ["claude", "--print", "--no-session-persistence", "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--disable-slash-commands", "--output-format", "text"],
+      "stdin": "brief",
+      "state_dirs": ["~/.claude"]
     },
     "codex": {
       "family": "codex",
-      "description": "Codex 唯讀審查，以標準輸入讀取審查說明。",
+      "description": "Codex 唯讀審查（尚未改為可執行指令），以標準輸入讀取審查說明。",
       "command": ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "-"],
-      "stdin": "brief"
+      "stdin": "brief",
+      "state_dirs": ["~/.codex"]
     },
     "grok": {
       "family": "grok",
-      "description": "Grok CLI 單次無介面執行，plan 模式唯讀，啟用沙箱；說明檔由 --prompt-file 傳入。",
-      "command": ["grok", "--prompt-file", "{brief}", "--model", "{model}", "--permission-mode", "plan", "--sandbox", "enabled", "--output-format", "plain", "--disable-web-search", "--no-memory", "--no-subagents"],
+      "description": "Grok CLI 單次無介面執行，可執行指令；隔離由 review_sandbox.py 的 bwrap 負責。",
+      "command": ["grok", "--prompt-file", "{brief}", "--model", "{model}", "--permission-mode", "bypassPermissions", "--sandbox", "disabled", "--output-format", "plain", "--disable-web-search", "--no-memory", "--no-subagents"],
       "stdin": null,
-      "model": "grok-4.7"
+      "model": "grok-4.7",
+      "state_dirs": ["~/.grok"]
     }
   }
 }
