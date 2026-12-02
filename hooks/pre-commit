@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run the same Ruff command as CI.
+set -eu
+repo=$(git rev-parse --show-toplevel)
+cd "$repo"
+if [ ! -x .venv/bin/python ]; then
+    echo 'Ruff requires .venv: python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt' >&2
+    exit 1
+fi
+exec .venv/bin/python -m ruff check .

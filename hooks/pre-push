@@ -1,0 +1,10 @@
+#!/bin/sh
+# 本機防護：任何來源 ref 都不能直接寫入或刪除遠端 main。
+while read -r local_ref local_oid remote_ref remote_oid
+do
+    if [ "$remote_ref" = "refs/heads/main" ]; then
+        echo "拒絕直接 push 到遠端 main。請推送 feature branch 並使用 PR。" >&2
+        exit 1
+    fi
+done
+exit 0

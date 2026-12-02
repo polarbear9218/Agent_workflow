@@ -1,0 +1,25 @@
+{
+  "default_reviewers": ["claude", "grok"],
+  "agents": {
+    "claude": {
+      "family": "claude",
+      "description": "Claude Code 獨立唯讀審查，只提供 Read、Glob、Grep；僅在子程序移除巢狀會話標記。",
+      "command": ["env", "-u", "CLAUDECODE", "claude", "--print", "--restricted", "--no-session-persistence", "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--disable-slash-commands", "--output-format", "text"],
+      "stdin": "brief"
+    },
+    "codex": {
+      "family": "codex",
+      "description": "Codex 唯讀審查，以標準輸入讀取審查說明。",
+      "command": ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "-"],
+      "stdin": "brief"
+    },
+    "grok": {
+      "family": "grok",
+      "description": "透過 Cursor CLI，以 Ask 模式執行 Grok 唯讀審查。",
+      "command": ["cursor-agent", "--print", "--mode", "ask", "--sandbox", "enabled", "--model", "{model}", "--output-format", "text", "請讀取 {brief}，依照其中指示進行獨立程式碼審查。只讀取並回報結果。"],
+      "stdin": null,
+      "model": null,
+      "model_env": "ATHENA_GROK_MODEL"
+    }
+  }
+}
