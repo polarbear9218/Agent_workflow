@@ -1,5 +1,5 @@
 {
-  "default_reviewers": ["claude", "grok"],
+  "default_reviewers": ["grok", "codex", "claude"],
   "agents": {
     "claude": {
       "family": "claude",
@@ -15,11 +15,10 @@
     },
     "grok": {
       "family": "grok",
-      "description": "透過 Cursor CLI，以 Ask 模式執行 Grok 唯讀審查。",
-      "command": ["cursor-agent", "--print", "--mode", "ask", "--sandbox", "enabled", "--model", "{model}", "--output-format", "text", "請讀取 {brief}，依照其中指示進行獨立程式碼審查。只讀取並回報結果。"],
+      "description": "Grok CLI 單次無介面執行，plan 模式唯讀，啟用沙箱；說明檔由 --prompt-file 傳入。",
+      "command": ["grok", "--prompt-file", "{brief}", "--model", "{model}", "--permission-mode", "plan", "--sandbox", "enabled", "--output-format", "plain", "--disable-web-search", "--no-memory", "--no-subagents"],
       "stdin": null,
-      "model": null,
-      "model_env": "ATHENA_GROK_MODEL"
+      "model": "grok-4.7"
     }
   }
 }
