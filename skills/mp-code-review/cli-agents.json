@@ -1,7 +1,8 @@
 {
   "default_reviewers": ["grok", "codex", "claude"],
   "sandbox": {
-    "setup": "python3.12 -m venv .venv && .venv/bin/pip install -q -e . -r requirements-dev.txt"
+    "setup": "python3.12 -m venv .venv && .venv/bin/pip install -q -e . -r requirements-dev.txt",
+    "checks": [".venv/bin/pytest -q -p no:cacheprovider", ".venv/bin/python -m mypy", ".venv/bin/python -m ruff check ."]
   },
   "agents": {
     "claude": {
