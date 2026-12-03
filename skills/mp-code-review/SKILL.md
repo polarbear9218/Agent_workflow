@@ -1,6 +1,6 @@
 ---
 name: mp-code-review
-description: "請一個選定的非開發 Agent CLI 唯讀審查一張工作票的 diff，依固定的擋關條件分出擋關問題與 backlog。工作票完成實作、mp-implement 送審或使用者要求審查分支時使用。"
+description: "請一個選定的非開發 Agent CLI 在隔離環境審查一張工作票的 diff（Spec 與 Standards），依固定的擋關條件分出擋關問題與 backlog。工作票完成實作、mp-implement 送審或使用者要求審查分支時使用。"
 ---
 
 # mp-code-review
@@ -26,7 +26,7 @@ description: "請一個選定的非開發 Agent CLI 唯讀審查一張工作票�
    `--blocking <擋關問題清單檔>`。腳本建立該 commit 的拋棄式 clone 與 `.venv`，先跑
    `cli-agents.json` 的 `sandbox.checks`，再用 [brief.md](brief.md) 組成說明檔（另存為
    `NN-R<n>-brief.md`）交給審查者。整個檔案系統唯讀，只有 clone 可寫，並遮蔽 SSH 與 git／gh 帳密。
-2. **確認報告有效**：exit code 為 0，且報告含說明檔要求的三段結果。
+2. **確認報告有效**：exit code 為 0，且報告含 Spec 與 Standards 兩節，各有檢查結果、擋關問題、建議。
    - 只有 exit 0 才會寫出報告；其他結果不會覆蓋既有報告。
    - exit 3：審查者改了 clone 中被追蹤的檔案，結果無效。
    - 逾時（124）或其他失敗：查核紀錄存在 `NN-R<n>-incomplete.md`，標為未完成。用同一組參數重跑一次，

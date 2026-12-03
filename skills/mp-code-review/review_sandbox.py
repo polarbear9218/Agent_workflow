@@ -74,13 +74,13 @@ def run_checks(checks: list[str], bwrap: list[str], env: dict[str, str]) -> str:
     return "\n\n".join(parts)
 
 
-def blocking_rules() -> str:
+def workflow_section(heading: str, paragraphs: int | None = None) -> str:
+    """WORKFLOW.md 中某一節的內容；paragraphs 指定只取前幾段。"""
     workflow = (HERE.parent / "WORKFLOW.md").read_text(encoding="utf-8")
-    match = re.search(r"^## 擋關條件\n(.*?)(?=^## )", workflow, re.S | re.M)
+    match = re.search(rf"^## {heading}\n(.*?)(?=^## )", workflow, re.S | re.M)
     if match is None:
-        raise SystemExit("review-sandbox: WORKFLOW.md 找不到「擋關條件」一節")
-    # 只取說明與表格；之後寫 backlog 的指示是給實作者的，審查者只需列為建議。
-    return "\n\n".join(match.group(1).strip().split("\n\n")[:2])
+        raise SystemExit(f"review-sandbox: WORKFLOW.md 找不到「{heading}」一節")
+    return "\n\n".join(match.group(1).strip().split("\n\n")[:paragraphs])
 
 
 def compose_brief(values: dict[str, str]) -> str:
@@ -177,7 +177,10 @@ def main() -> int:
         "REV": rev, "REV_SHORT": rev[:7], "BASE": base_rev, "BASE_SHORT": base_rev[:7],
         "CHECKS": checks,
         "TICKET": args.ticket.read_text(encoding="utf-8").strip(),
-        "BLOCKING_RULES": blocking_rules(),
+        # 擋關條件只取說明與表格：之後寫 backlog 的指示是給實作者的，審查者只需列為建議。
+        "BLOCKING_RULES": workflow_section("擋關條件", paragraphs=2),
+        # Standards 只取表格：第一段是給實作者的做法說明。
+        "STANDARDS": workflow_section("Standards").split("\n\n", 1)[1],
         "BLOCKING_ISSUES": args.blocking.read_text(encoding="utf-8").strip() if args.blocking else "（第 1 輪不適用）",
         "DIFF": diff,
         "PROGRESS": str(progress),
