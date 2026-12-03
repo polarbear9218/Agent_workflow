@@ -6,10 +6,13 @@
 都不會影響被審查的 repo。
 
 用法：
-  python3 review_sandbox.py --agent grok --ticket <工作票> --base <比較基準> --rev <送審 commit> \
-    --round <n> --out <報告> [--blocking <擋關問題清單>]
+  python3 review_sandbox.py --agent grok --stage <selfcheck|code> --ticket <工作票> --base <比較基準> \
+    --rev <送審 commit> --round <n> --out <報告> [--blocking <擋關問題清單>]
 
-說明檔由 brief.md 範本自動組成：票文、WORKFLOW.md 的擋關條件、diff，以及在 clone 中先跑好的
+selfcheck：實作前的自檢審查，用 brief-selfcheck.md，只確認自檢有效。
+code：實作後的程式審查，用 brief.md，審 Spec 與 Standards。
+
+說明檔由範本自動組成：票文、WORKFLOW.md 的擋關條件、diff，以及在 clone 中先跑好的
 必要檢查結果。
 
 環境準備與必要檢查由被審查的 repo 在 git config 宣告：workflow.setup（一筆）與
@@ -89,28 +92,31 @@ def workflow_section(heading: str, paragraphs: int | None = None) -> str:
     return "\n\n".join(match.group(1).strip().split("\n\n")[:paragraphs])
 
 
-def compose_brief(values: dict[str, str]) -> str:
-    template = (HERE / "brief.md").read_text(encoding="utf-8")
+TEMPLATES = {"selfcheck": "brief-selfcheck.md", "code": "brief.md"}
+
+
+def compose_brief(stage: str, values: dict[str, str]) -> str:
+    template = (HERE / TEMPLATES[stage]).read_text(encoding="utf-8")
     # 一次替換，避免 diff 或票文中的文字又被當成欄位。
     return re.sub(r"<<(\w+)>>", lambda m: values[m.group(1)], template)
 
 
-def previous_progress(incomplete: Path, rev: str, round_: int) -> str:
-    """前次未完成審查的查核紀錄；只沿用同一 commit、同一輪次的紀錄。"""
+def previous_progress(incomplete: Path, key: str) -> str:
+    """前次未完成審查的查核紀錄；只沿用同一 commit、階段與輪次的紀錄。"""
     if not incomplete.exists():
         return ""
     text = incomplete.read_text(encoding="utf-8")
-    if f"rev={rev} round={round_}" not in text.splitlines()[0]:
+    if key not in text.splitlines()[0]:
         return ""
     section = text.split(PROGRESS_HEADING, 1)[-1].split("\n## ", 1)[0]
     return section.strip()
 
 
-def save_incomplete(incomplete: Path, rev: str, round_: int, reason: str, progress: str, output: str) -> None:
+def save_incomplete(incomplete: Path, key: str, reason: str, progress: str, output: str) -> None:
     incomplete.write_text(
-        f"<!-- review-incomplete rev={rev} round={round_} -->\n"
+        f"<!-- review-incomplete {key} -->\n"
         f"# 未完成的審查：{reason}\n\n"
-        "這不是有效報告。重跑同一 commit 與輪次時，下列紀錄會自動交給審查者參考。\n\n"
+        "這不是有效報告。重跑同一 commit、階段與輪次時，下列紀錄會自動交給審查者參考。\n\n"
         f"{PROGRESS_HEADING}\n\n{progress.strip() or '（沒有紀錄）'}\n\n"
         f"## 審查者輸出（中斷前）\n\n{output.strip() or '（沒有輸出）'}\n",
         encoding="utf-8",
@@ -118,7 +124,7 @@ def save_incomplete(incomplete: Path, rev: str, round_: int, reason: str, progre
 
 
 def log_run(log: Path, fields: list[str]) -> None:
-    header = "time\tticket\tround\tagent\trev\texit\tseconds\tresumed\n"
+    header = "time\tticket\tstage\tround\tagent\trev\texit\tseconds\tresumed\n"
     with log.open("a", encoding="utf-8") as handle:
         if handle.tell() == 0:
             handle.write(header)
@@ -128,6 +134,7 @@ def log_run(log: Path, fields: list[str]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--agent", required=True)
+    parser.add_argument("--stage", required=True, choices=list(TEMPLATES))
     parser.add_argument("--ticket", required=True, type=Path)
     parser.add_argument("--base", required=True, help="比較基準：第 1 輪為本票開工前的 commit，第 2 輪為第 1 輪送審的 commit")
     parser.add_argument("--rev", required=True)
@@ -172,14 +179,16 @@ def main() -> int:
     env["PATH"] = f"{work / '.venv' / 'bin'}:{env.get('PATH', '')}"
     bwrap = isolation(base, work)
     incomplete = args.out.with_name(args.out.stem + "-incomplete.md")
-    previous = previous_progress(incomplete, rev, args.round)
+    key = f"rev={rev} stage={args.stage} round={args.round}"
+    previous = previous_progress(incomplete, key)
     progress = base / "progress.md"
+    (base / "scratch").mkdir()
     progress.write_text(previous + "\n" if previous else "", encoding="utf-8")
     checks = run_checks(checks_declared, bwrap, env)
     if git("status", "--porcelain", "--untracked-files=no", cwd=work):
         print(f"review-sandbox: 必要檢查改了被追蹤的檔案，工作區保留在 {base}", file=sys.stderr)
         return 4
-    text = compose_brief({
+    text = compose_brief(args.stage, {
         "TICKET_ID": args.ticket.name.split("-", 1)[0],
         "ROUND": str(args.round),
         "REV": rev, "REV_SHORT": rev[:7], "BASE": base_rev, "BASE_SHORT": base_rev[:7],
@@ -192,6 +201,8 @@ def main() -> int:
         "BLOCKING_ISSUES": args.blocking.read_text(encoding="utf-8").strip() if args.blocking else "（第 1 輪不適用）",
         "DIFF": diff,
         "PROGRESS": str(progress),
+        "WORKSPACE": str(base / "scratch"),
+        "CRITERIA": workflow_section("自檢審查", paragraphs=2),
         "PREVIOUS_NOTE": (
             "檔案裡已有前次未完成審查的紀錄。可沿用其依據，優先查還沒有紀錄的項目；最終報告仍要涵蓋全部範圍。"
             if previous else "目前沒有前次紀錄。"
@@ -240,14 +251,14 @@ def main() -> int:
         incomplete.unlink(missing_ok=True)
     else:
         reason = {124: f"逾時（{args.timeout} 秒）", 5: "報告是空的"}.get(code, f"審查者結束代碼 {code}")
-        save_incomplete(incomplete, rev, args.round, reason,
+        save_incomplete(incomplete, key, reason,
                         progress.read_text(encoding="utf-8", errors="replace"), output)
         print(f"review-sandbox: 未完成，查核紀錄存於 {incomplete}", file=sys.stderr)
     errors = raw_err.read_text(encoding="utf-8", errors="replace")
     if errors.strip():
         args.out.with_suffix(".stderr").write_text(errors, encoding="utf-8")
     log_run(args.out.parent / "review-log.tsv", [
-        datetime.now().isoformat(timespec="seconds"), args.ticket.name, str(args.round), args.agent,
+        datetime.now().isoformat(timespec="seconds"), args.ticket.name, args.stage, str(args.round), args.agent,
         rev[:7], str(code), str(seconds), "yes" if previous else "no",
     ])
     if code != 3 and not args.keep:
