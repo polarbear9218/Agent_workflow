@@ -25,3 +25,6 @@ done
 
 git -C "$target" config core.hooksPath "$here/hooks"
 echo "已安裝到 $target"
+if ! git -C "$target" config --get workflow.precommit >/dev/null; then
+    echo "尚未宣告檢查：pre-commit 會拒絕 commit。設定方式見 README 的「宣告檢查」。" >&2
+fi

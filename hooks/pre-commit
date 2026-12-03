@@ -1,10 +1,16 @@
 #!/bin/sh
-# Run the same Ruff command as CI.
+# 執行本 repo 在 git config 宣告的 pre-commit 檢查（workflow.precommit，可多筆）。
+# 未宣告時拒絕 commit，避免檢查被靜默略過；任何一項失敗也拒絕 commit。
 set -eu
 repo=$(git rev-parse --show-toplevel)
 cd "$repo"
-if [ ! -x .venv/bin/python ]; then
-    echo 'Ruff requires .venv: python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt' >&2
+checks=$(git config --get-all workflow.precommit || true)
+if [ -z "$checks" ]; then
+    echo "pre-commit：本 repo 未宣告檢查。請設定，例如：" >&2
+    echo "  git config --add workflow.precommit '.venv/bin/python -m ruff check .'" >&2
     exit 1
 fi
-exec .venv/bin/python -m ruff check .
+printf '%s\n' "$checks" | while IFS= read -r check; do
+    echo "pre-commit：$check" >&2
+    sh -c "$check" || { echo "pre-commit：失敗：$check" >&2; exit 1; }
+done

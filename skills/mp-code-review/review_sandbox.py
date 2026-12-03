@@ -10,7 +10,10 @@
     --round <n> --out <報告> [--blocking <擋關問題清單>]
 
 說明檔由 brief.md 範本自動組成：票文、WORKFLOW.md 的擋關條件、diff，以及在 clone 中先跑好的
-必要檢查（cli-agents.json 的 sandbox.checks）結果。說明檔另存在報告旁的 <報告>-brief.md。
+必要檢查結果。
+
+環境準備與必要檢查由被審查的 repo 在 git config 宣告：workflow.setup（一筆）與
+workflow.check（可多筆）。說明檔另存在報告旁的 <報告>-brief.md。
 
 審查者每完成一項查核就寫進查核紀錄。只有審查成功才寫出報告，失敗不會覆蓋既有報告；
 失敗或逾時則把查核紀錄存成 <報告>-incomplete.md，下次對同一 commit 與輪次重跑時自動帶入。
@@ -44,6 +47,11 @@ def git(*args: str, cwd: Path) -> str:
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
+def repo_config(repo: Path, key: str) -> list[str]:
+    result = subprocess.run(["git", "config", "--get-all", key], cwd=repo, capture_output=True, text=True)
+    return [line for line in result.stdout.splitlines() if line.strip()]
+
+
 def isolation(base: Path, work: Path) -> list[str]:
     """bwrap 參數：整個檔案系統唯讀，只有 base 可寫，帳密遮蔽。"""
     args = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
@@ -59,8 +67,6 @@ def isolation(base: Path, work: Path) -> list[str]:
 
 def run_checks(checks: list[str], bwrap: list[str], env: dict[str, str]) -> str:
     """在隔離環境中跑必要檢查，回傳給說明檔的摘要（結束代碼與輸出末段）。"""
-    if not checks:
-        return "（本 repo 未宣告必要檢查）"
     parts = []
     for check in checks:
         try:
@@ -138,6 +144,9 @@ def main() -> int:
     config = json.loads((HERE / "cli-agents.json").read_text(encoding="utf-8"))
     agent = config["agents"][args.agent]
     repo = Path(git("rev-parse", "--show-toplevel", cwd=Path.cwd()))
+    checks_declared = repo_config(repo, "workflow.check")
+    if not checks_declared:
+        raise SystemExit("review-sandbox: 本 repo 未宣告必要檢查，請以 git config --add workflow.check '<指令>' 設定")
     rev = git("rev-parse", args.rev, cwd=repo)
     base_rev = git("rev-parse", args.base, cwd=repo)
     diff = git("diff", f"{base_rev}..{rev}", cwd=repo)
@@ -151,10 +160,9 @@ def main() -> int:
     git("checkout", "-q", "--detach", rev, cwd=work)
     git("remote", "remove", "origin", cwd=work)
 
-    setup = config.get("sandbox", {}).get("setup")
-    if setup:
+    for setup in repo_config(repo, "workflow.setup"):
         log = base / "setup.log"
-        with log.open("w") as handle:
+        with log.open("a") as handle:
             result = subprocess.run(setup, shell=True, cwd=work, stdout=handle, stderr=subprocess.STDOUT)
         if result.returncode != 0:
             print(f"review-sandbox: 環境準備失敗，見 {log}", file=sys.stderr)
@@ -167,7 +175,7 @@ def main() -> int:
     previous = previous_progress(incomplete, rev, args.round)
     progress = base / "progress.md"
     progress.write_text(previous + "\n" if previous else "", encoding="utf-8")
-    checks = run_checks(config.get("sandbox", {}).get("checks", []), bwrap, env)
+    checks = run_checks(checks_declared, bwrap, env)
     if git("status", "--porcelain", "--untracked-files=no", cwd=work):
         print(f"review-sandbox: 必要檢查改了被追蹤的檔案，工作區保留在 {base}", file=sys.stderr)
         return 4
