@@ -12,8 +12,12 @@
 說明檔由 brief.md 範本自動組成：票文、WORKFLOW.md 的擋關條件、diff，以及在 clone 中先跑好的
 必要檢查（cli-agents.json 的 sandbox.checks）結果。說明檔另存在報告旁的 <報告>-brief.md。
 
+審查者每完成一項查核就寫進查核紀錄。只有審查成功才寫出報告，失敗不會覆蓋既有報告；
+失敗或逾時則把查核紀錄存成 <報告>-incomplete.md，下次對同一 commit 與輪次重跑時自動帶入。
+每次執行都在報告目錄的 review-log.tsv 記下耗時與結果。
+
 結束代碼：0 審查完成；3 審查者改了 clone 中被追蹤的檔案或移動了 HEAD（報告無效）；
-其他值為 Agent 或環境失敗。
+5 報告是空的；124 逾時；其他值為 Agent 或環境失敗。
 """
 
 import argparse
@@ -24,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -32,6 +37,7 @@ SANDBOX_ROOT = HOME / ".cache" / "review-sandbox"
 HIDDEN_DIRS = [HOME / ".ssh", HOME / ".config" / "gh", HOME / ".gnupg"]
 HIDDEN_FILES = [HOME / ".git-credentials"]
 CHECK_TAIL_LINES = 20
+PROGRESS_HEADING = "## 查核紀錄"
 
 
 def git(*args: str, cwd: Path) -> str:
@@ -83,6 +89,36 @@ def compose_brief(values: dict[str, str]) -> str:
     return re.sub(r"<<(\w+)>>", lambda m: values[m.group(1)], template)
 
 
+def previous_progress(incomplete: Path, rev: str, round_: int) -> str:
+    """前次未完成審查的查核紀錄；只沿用同一 commit、同一輪次的紀錄。"""
+    if not incomplete.exists():
+        return ""
+    text = incomplete.read_text(encoding="utf-8")
+    if f"rev={rev} round={round_}" not in text.splitlines()[0]:
+        return ""
+    section = text.split(PROGRESS_HEADING, 1)[-1].split("\n## ", 1)[0]
+    return section.strip()
+
+
+def save_incomplete(incomplete: Path, rev: str, round_: int, reason: str, progress: str, output: str) -> None:
+    incomplete.write_text(
+        f"<!-- review-incomplete rev={rev} round={round_} -->\n"
+        f"# 未完成的審查：{reason}\n\n"
+        "這不是有效報告。重跑同一 commit 與輪次時，下列紀錄會自動交給審查者參考。\n\n"
+        f"{PROGRESS_HEADING}\n\n{progress.strip() or '（沒有紀錄）'}\n\n"
+        f"## 審查者輸出（中斷前）\n\n{output.strip() or '（沒有輸出）'}\n",
+        encoding="utf-8",
+    )
+
+
+def log_run(log: Path, fields: list[str]) -> None:
+    header = "time\tticket\tround\tagent\trev\texit\tseconds\tresumed\n"
+    with log.open("a", encoding="utf-8") as handle:
+        if handle.tell() == 0:
+            handle.write(header)
+        handle.write("\t".join(fields) + "\n")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--agent", required=True)
@@ -127,6 +163,10 @@ def main() -> int:
     env = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN", "CLAUDECODE")}
     env["PATH"] = f"{work / '.venv' / 'bin'}:{env.get('PATH', '')}"
     bwrap = isolation(base, work)
+    incomplete = args.out.with_name(args.out.stem + "-incomplete.md")
+    previous = previous_progress(incomplete, rev, args.round)
+    progress = base / "progress.md"
+    progress.write_text(previous + "\n" if previous else "", encoding="utf-8")
     checks = run_checks(config.get("sandbox", {}).get("checks", []), bwrap, env)
     if git("status", "--porcelain", "--untracked-files=no", cwd=work):
         print(f"review-sandbox: 必要檢查改了被追蹤的檔案，工作區保留在 {base}", file=sys.stderr)
@@ -140,6 +180,11 @@ def main() -> int:
         "BLOCKING_RULES": blocking_rules(),
         "BLOCKING_ISSUES": args.blocking.read_text(encoding="utf-8").strip() if args.blocking else "（第 1 輪不適用）",
         "DIFF": diff,
+        "PROGRESS": str(progress),
+        "PREVIOUS_NOTE": (
+            "檔案裡已有前次未完成審查的紀錄。可沿用其依據，優先查還沒有紀錄的項目；最終報告仍要涵蓋全部範圍。"
+            if previous else "目前沒有前次紀錄。"
+        ),
     })
     brief = base / "brief.md"
     brief.write_text(text, encoding="utf-8")
@@ -156,7 +201,9 @@ def main() -> int:
         path.mkdir(parents=True, exist_ok=True)
         bwrap += ["--bind", str(path), str(path)]
     stdin = brief.open() if agent.get("stdin") == "brief" else subprocess.DEVNULL
-    with args.out.open("w") as out, args.out.with_suffix(".stderr").open("w") as err:
+    raw, raw_err = base / "report.md", base / "stderr.txt"
+    started = time.monotonic()
+    with raw.open("w") as out, raw_err.open("w") as err:
         try:
             result = subprocess.run([*bwrap, "--", *command], stdin=stdin, stdout=out, stderr=err,
                                     env=env, timeout=args.timeout)
@@ -164,6 +211,11 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             print(f"review-sandbox: 逾時（{args.timeout} 秒）", file=sys.stderr)
             code = 124
+    seconds = int(time.monotonic() - started)
+    output = raw.read_text(encoding="utf-8", errors="replace")
+    if code == 0 and not output.strip():
+        print("review-sandbox: 報告是空的", file=sys.stderr)
+        code = 5
 
     changed = git("status", "--porcelain", "--untracked-files=no", cwd=work)
     moved = git("rev-parse", "HEAD", cwd=work) != rev
@@ -171,14 +223,25 @@ def main() -> int:
         print(f"review-sandbox: 審查者改了被追蹤的檔案或 HEAD，報告無效。工作區保留在 {base}", file=sys.stderr)
         if changed:
             print(changed, file=sys.stderr)
-        return 3
-    if not args.keep:
+        code = 3
+    elif code == 0:
+        args.out.write_text(output, encoding="utf-8")
+        incomplete.unlink(missing_ok=True)
+    else:
+        reason = {124: f"逾時（{args.timeout} 秒）", 5: "報告是空的"}.get(code, f"審查者結束代碼 {code}")
+        save_incomplete(incomplete, rev, args.round, reason,
+                        progress.read_text(encoding="utf-8", errors="replace"), output)
+        print(f"review-sandbox: 未完成，查核紀錄存於 {incomplete}", file=sys.stderr)
+    errors = raw_err.read_text(encoding="utf-8", errors="replace")
+    if errors.strip():
+        args.out.with_suffix(".stderr").write_text(errors, encoding="utf-8")
+    log_run(args.out.parent / "review-log.tsv", [
+        datetime.now().isoformat(timespec="seconds"), args.ticket.name, str(args.round), args.agent,
+        rev[:7], str(code), str(seconds), "yes" if previous else "no",
+    ])
+    if code != 3 and not args.keep:
         shutil.rmtree(base, ignore_errors=True)
-    if code == 0 and args.out.stat().st_size == 0:
-        print("review-sandbox: 報告是空的", file=sys.stderr)
-        return 5
     return code
-
 
 if __name__ == "__main__":
     sys.exit(main())
