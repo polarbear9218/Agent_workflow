@@ -1,5 +1,5 @@
 {
-  "default_reviewers": ["grok", "codex", "claude"],
+  "default_reviewers": ["codex", "grok", "claude"],
   "agents": {
     "claude": {
       "family": "claude",
@@ -10,8 +10,8 @@
     },
     "codex": {
       "family": "codex",
-      "description": "Codex 唯讀審查（尚未改為可執行指令），以標準輸入讀取審查說明。",
-      "command": ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "-"],
+      "description": "Codex 單次無介面執行，可執行指令；隔離由 review_sandbox.py 的 bwrap 負責，標準輸出只有最後回覆。",
+      "command": ["codex", "exec", "--ephemeral", "--dangerously-bypass-approvals-and-sandbox", "--color", "never", "--skip-git-repo-check", "-"],
       "stdin": "brief",
       "state_dirs": ["~/.codex"]
     },
