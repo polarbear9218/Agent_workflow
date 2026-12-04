@@ -131,15 +131,18 @@ def main() -> int:
     parser.add_argument("--ticket", required=True, type=Path)
     parser.add_argument("--base", required=True, help="比較基準：第 1 輪為本票開工前的 commit，第 2 輪為第 1 輪送審的 commit")
     parser.add_argument("--rev", required=True)
-    parser.add_argument("--round", required=True, type=int, choices=[1, 2])
-    parser.add_argument("--blocking", type=Path, help="第 2 輪必填：第 1 輪的擋關問題清單")
+    # 停損（最多 2 輪）由 WORKFLOW.md 規範；使用者核准破例時可跑第 3 輪。
+    parser.add_argument("--round", required=True, type=int)
+    parser.add_argument("--blocking", type=Path, help="第 2 輪起必填：前一輪的擋關問題清單")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--keep", action="store_true", help="結束後保留隔離工作區")
     parser.add_argument("--brief-only", action="store_true", help="只組說明檔，不執行審查者")
     args = parser.parse_args()
-    if args.round == 2 and args.blocking is None:
-        parser.error("第 2 輪需要 --blocking")
+    if args.round < 1:
+        parser.error("--round 從 1 開始")
+    if args.round >= 2 and args.blocking is None:
+        parser.error("第 2 輪起需要 --blocking")
 
     config = json.loads((HERE / "cli-agents.json").read_text(encoding="utf-8"))
     agent = config["agents"][args.agent]
