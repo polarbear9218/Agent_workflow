@@ -9,6 +9,7 @@
 | `skills/lessons.md` | 前一版 Athena 的歷史失敗模式 |
 | `AGENTS.md` | 給目標 repo 的 Agent 指引 |
 | `hooks/` | pre-commit（執行 repo 宣告的檢查）、pre-push（拒絕 push 到 main） |
+| `tools/` | `mutate.py`：執行改壞清單（尚未納入技能，見 `tools/mutations.md`；測試在 `tests/`） |
 
 ## 安裝到專案
 
