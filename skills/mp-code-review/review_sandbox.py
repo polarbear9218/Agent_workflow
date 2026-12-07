@@ -161,6 +161,8 @@ def main() -> int:
     base.mkdir(parents=True)
     subprocess.run(["git", "clone", "-q", "--no-local", str(repo), str(work)], check=True)
     git("checkout", "-q", "--detach", rev, cwd=work)
+    # 第 2 輪的比較基準可能是已被 amend 取代的 commit，clone 不會帶到，另外取回。
+    git("fetch", "-q", str(repo), base_rev, cwd=work)
     git("remote", "remove", "origin", cwd=work)
 
     for setup in repo_config(repo, "workflow.setup"):

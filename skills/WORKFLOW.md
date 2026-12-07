@@ -25,7 +25,9 @@
 1. 在本票（或使用者指定時，母票）的工作分支上開發，不直接在 `dev`、`main` 上 commit；還沒有就建立 `feat/<名稱>`。
    讀本票對應的需求章節、`GLOSSARY.md`、相關 ADR。
 2. 用 `mp-tdd` 走完本票的 TDD 各步驟（紅燈、假實作綠燈、實作、錯誤實作驗證），證據寫進 `## 驗收結果`。
-3. 跑必要檢查（見 `AGENTS.md`），全過後 commit 到工作分支。
+3. 跑必要檢查（見 `AGENTS.md`），全過後 commit 到工作分支。**一張票一個 commit**：自檢與實作同一個
+   `feat`（或 `fix`）commit，不另拆 `test` commit；訊息內文列出本票新增或修改的自檢編號與 TDD 摘要。
+   審查後的修正以 `git commit --amend` 併入同一個 commit（送審前記下舊 commit，作為下一輪的比較基準）。
 4. 用 `mp-code-review` 送審。
 5. 在 `## 驗收結果` 補上審查結果、檢查結果、已知限制。票改為 `ready-for-human`，交使用者驗收。
 

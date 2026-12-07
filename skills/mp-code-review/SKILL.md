@@ -22,7 +22,8 @@ description: "請一個選定的非開發 Agent CLI 在隔離環境審查一張�
      --round <n> --out .scratch/<feature>/reviews/NN-R<n>.md
    ```
 
-   比較基準：第 1 輪是本票開工前的 commit；第 2 輪是第 1 輪送審的 commit，並加上
+   比較基準：第 1 輪是本票開工前的 commit；第 2 輪是第 1 輪送審的 commit（修正已 amend 進本票 commit，
+   舊 commit 仍可用其 id 指定），並加上
    `--blocking <擋關問題清單檔>`。腳本建立該 commit 的拋棄式
    clone 與 `.venv`，先跑 repo 宣告的必要檢查，再用範本組成說明檔（另存為 `NN-R<n>-brief.md`）交給審查者。
    整個檔案系統唯讀，只有 clone 與工作區可寫，並遮蔽 SSH 與 git／gh 帳密。
