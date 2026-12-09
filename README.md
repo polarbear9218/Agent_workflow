@@ -14,7 +14,7 @@
 ## 安裝到專案
 
 ```bash
-./install.sh /path/to/Athena
+./install.sh /path/to/folder
 ```
 
 會建立 `.claude/skills` 與 `AGENTS.md` 的 symlink，把它們和 `.scratch/` 寫進目標 repo 的
