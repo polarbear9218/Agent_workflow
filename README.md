@@ -6,7 +6,7 @@
 |---|---|
 | `skills/WORKFLOW.md` | 流程、擋關條件、停損與實作規範 |
 | `skills/mp-implement`、`mp-tdd`、`mp-code-review` | 三個 skill |
-| `skills/lessons.md` | 前一版 Athena 的歷史失敗模式 |
+| `skills/lessons.md` | 前一版 Project 的歷史失敗模式 |
 | `AGENTS.md` | 給目標 repo 的 Agent 指引 |
 | `hooks/` | pre-commit（執行 repo 宣告的檢查）、pre-push（拒絕 push 到 main） |
 | `tools/` | `mutate.py`：執行改壞清單（尚未納入技能，見 `tools/mutations.md`；測試在 `tests/`） |
@@ -31,7 +31,7 @@ pre-commit 拒絕 commit；未宣告 `workflow.check` 時審查 sandbox 拒絕�
 | `workflow.check`（可多筆） | 審查前在 sandbox 跑的必要檢查，結果附進審查說明 |
 | `workflow.setup` | sandbox 中建立環境的指令 |
 
-Athena 的設定：
+Project 的設定：
 
 ```bash
 git config workflow.setup 'python3.12 -m venv .venv && .venv/bin/pip install -q -e . -r requirements-dev.txt'
