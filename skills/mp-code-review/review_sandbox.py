@@ -19,8 +19,9 @@ workflow.check（可多筆）。說明檔另存在報告旁的 <報告>-brief.md
 失敗或逾時則把查核紀錄存成 <報告>-incomplete.md，下次對同一 commit 與輪次重跑時自動帶入。
 每次執行都在報告目錄的 review-log.tsv 記下耗時與結果。
 
-結束代碼：0 審查完成；3 審查者改了 clone 中被追蹤的檔案或移動了 HEAD（報告無效）；
-5 報告是空的；124 逾時；其他值為 Agent 或環境失敗。
+結束代碼：0 審查完成；6 審查完成但必要檢查有失敗（報告有效；失敗本身就是擋關問題，不得交驗收）；
+3 審查者改了 clone 中被追蹤的檔案或移動了 HEAD（報告無效）；5 報告是空的；124 逾時；
+其他值為 Agent 或環境失敗。
 """
 
 import argparse
@@ -65,19 +66,25 @@ def isolation(base: Path, work: Path) -> list[str]:
     return args
 
 
-def run_checks(checks: list[str], bwrap: list[str], env: dict[str, str]) -> str:
-    """在隔離環境中跑必要檢查，回傳給說明檔的摘要（結束代碼與輸出末段）。"""
-    parts = []
+CHECKS_FAILED = 6
+
+
+def run_checks(checks: list[str], bwrap: list[str], env: dict[str, str]) -> tuple[str, list[str]]:
+    """在隔離環境中跑必要檢查，回傳給說明檔的摘要（結束代碼與輸出末段），以及失敗的檢查。"""
+    parts, failed = [], []
     for check in checks:
         try:
             result = subprocess.run([*bwrap, "--", "sh", "-c", check], env=env, capture_output=True,
                                     text=True, timeout=600)
             status, output = f"結束代碼 {result.returncode}", result.stdout + result.stderr
+            if result.returncode != 0:
+                failed.append(check)
         except subprocess.TimeoutExpired:
             status, output = "逾時（600 秒）", ""
+            failed.append(check)
         tail = "\n".join(output.rstrip().splitlines()[-CHECK_TAIL_LINES:])
         parts.append(f"- `{check}`：{status}\n\n```text\n{tail}\n```")
-    return "\n\n".join(parts)
+    return "\n\n".join(parts), failed
 
 
 def workflow_section(heading: str, paragraphs: int | None = None) -> str:
@@ -182,7 +189,7 @@ def main() -> int:
     progress = base / "progress.md"
     (base / "scratch").mkdir()
     progress.write_text(previous + "\n" if previous else "", encoding="utf-8")
-    checks = run_checks(checks_declared, bwrap, env)
+    checks, failed_checks = run_checks(checks_declared, bwrap, env)
     if git("status", "--porcelain", "--untracked-files=no", cwd=work):
         print(f"review-sandbox: 必要檢查改了被追蹤的檔案，工作區保留在 {base}", file=sys.stderr)
         return 4
@@ -246,6 +253,10 @@ def main() -> int:
     elif code == 0:
         args.out.write_text(output, encoding="utf-8")
         incomplete.unlink(missing_ok=True)
+        if failed_checks:
+            # 必要檢查失敗不因「偶發」而放行：審查報告照寫，但以獨立的結束代碼讓呼叫端擋下。
+            print("review-sandbox: 必要檢查未過：" + "；".join(failed_checks), file=sys.stderr)
+            code = CHECKS_FAILED
     else:
         reason = {124: f"逾時（{args.timeout} 秒）", 5: "報告是空的"}.get(code, f"審查者結束代碼 {code}")
         save_incomplete(incomplete, key, reason,
