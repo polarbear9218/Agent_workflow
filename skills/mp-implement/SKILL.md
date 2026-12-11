@@ -1,12 +1,14 @@
 ---
 name: mp-implement
-description: "依照使用者核准的工作票實作功能，通過必要檢查後交由 mp-code-review 審查。"
+description: "依照使用者核准的工作票實作功能，通過局部驗證後交由 mp-code-review 審查，PR 的完整檢查通過後交驗收。"
 disable-model-invocation: true
 ---
 
 依 `../WORKFLOW.md` 實作使用者指定的工作票。
 
 1. 讀工作票並說明標題。驗收標準還沒經使用者核准時，先擬好給使用者核准，不要開工。
-2. 透過 Skill 工具呼叫 `mp-tdd`：紅燈、假實作綠燈、實作、錯誤實作，證據寫進 `## 驗收結果`。
-3. 跑 `AGENTS.md` 的必要檢查，全過後把本票做成一個 commit（見 `../WORKFLOW.md` 步驟 3），再呼叫 `mp-code-review`。
-4. 在工作票的 `## 驗收結果` 寫下結果，交使用者驗收。
+2. 在 `## 驗收結果` 列出行為案例（輸入、預期結果、測試邊界）。
+3. 透過 Skill 工具呼叫 `mp-tdd`：逐案例 Red → Green →（需要時）Refactor；依風險做錯誤實作。
+4. 跑本票的局部驗證（`../WORKFLOW.md`「驗證範圍」），通過後把本票做成一個 commit（步驟 4），再呼叫 `mp-code-review`。
+5. 依使用者指示 push 並開啟或更新 PR；等最新 PR 版本的完整檢查（GitHub Actions）全部通過，在 `## 驗收結果` 補上結果與
+   CI 連結，交使用者驗收。

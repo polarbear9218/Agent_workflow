@@ -7,6 +7,8 @@
 - 未經指示不 push、不 merge 到 main。
 - 前端測試與真瀏覽器的差異：jsdom 的版面訊號見 `frontend/src/test-setup.ts`，全域樣式見 `frontend/src/App.tsx` 的註解；通過的 Vitest 測試不顯示 console 輸出，除錯時加 `--silent=false`。
 
-## 必要檢查
+## 檢查
 
-以 git config 的 `workflow.check` 為準（`git config --get-all workflow.check`）：每一筆都要在 repo 根目錄跑過、全部通過。審查隔離環境跑的也是同一組；環境準備見 `workflow.setup`。目前包含根目錄、`backend/`、`frontend/` 的測試、型別與 lint 檢查。
+- **局部驗證**（commit 前）：本票的案例、直接受影響的既有測試，以及相關的型別與 lint；範圍規則見 `.claude/skills/WORKFLOW.md`「驗證範圍」。
+- **完整檢查**：git config 的 `workflow.check`（`git config --get-all workflow.check`），目前包含根目錄、`backend/`、`frontend/` 的測試、型別與 lint。審查隔離環境在送審時只跑工作票的局部驗證（加 `--full` 時跑這一組；環境準備見 `workflow.setup`）；GitHub Actions（`.github/workflows/checks.yml`）在 PR 上跑同一組，另加以 PR 版本建置的容器檢查。修改其中一邊時，另一邊一起改。
+- 只有最新 PR 版本的完整檢查全部通過，才能交使用者驗收。

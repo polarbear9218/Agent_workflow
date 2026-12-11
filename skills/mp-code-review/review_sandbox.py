@@ -10,16 +10,17 @@
     --rev <送審 commit> --round <n> --out <報告> [--blocking <擋關問題清單>]
 
 說明檔由 brief.md 範本自動組成：票文、WORKFLOW.md 的擋關條件、diff，以及在 clone 中先跑好的
-必要檢查結果。
+檢查結果。
 
-環境準備與必要檢查由被審查的 repo 在 git config 宣告：workflow.setup（一筆）與
-workflow.check（可多筆）。說明檔另存在報告旁的 <報告>-brief.md。
+檢查預設是本票的局部驗證：工作票「### 局部驗證」一節的 sh／bash 區塊，每行一個指令，從 repo 根目錄執行
+（`#` 開頭為註解）；工作票沒有這一節時拒絕執行。完整檢查由 PR 的 CI 負責；加 --full 時改跑 git config 的
+workflow.check（可多筆）。環境準備由 workflow.setup（一筆）宣告。說明檔另存在報告旁的 <報告>-brief.md。
 
 審查者每完成一項查核就寫進查核紀錄。只有審查成功才寫出報告，失敗不會覆蓋既有報告；
 失敗或逾時則把查核紀錄存成 <報告>-incomplete.md，下次對同一 commit 與輪次重跑時自動帶入。
 每次執行都在報告目錄的 review-log.tsv 記下耗時與結果。
 
-結束代碼：0 審查完成；6 審查完成但必要檢查有失敗（報告有效；失敗本身就是擋關問題，不得交驗收）；
+結束代碼：0 審查完成；6 審查完成但檢查有失敗（報告有效；失敗本身就是擋關問題，不得交驗收）；
 3 審查者改了 clone 中被追蹤的檔案或移動了 HEAD（報告無效）；5 報告是空的；124 逾時；
 其他值為 Agent 或環境失敗。
 """
@@ -69,8 +70,34 @@ def isolation(base: Path, work: Path) -> list[str]:
 CHECKS_FAILED = 6
 
 
+LOCAL_HEADING = "### 局部驗證"
+
+
+def local_checks(ticket: str) -> list[str]:
+    """工作票「### 局部驗證」一節第一個 sh／bash 區塊中的指令（每行一個，略過空行與 # 註解）。
+
+    逐行讀：程式碼區塊裡以 # 開頭的註解不是標題，不會讓這一節提早結束。
+    """
+    in_section, in_block, commands = False, False, []
+    for line in ticket.splitlines():
+        stripped = line.strip()
+        if in_block:
+            if stripped.startswith("```"):
+                return commands
+            if stripped and not stripped.startswith("#"):
+                commands.append(stripped)
+        elif in_section:
+            if re.match(r"#{1,3} ", line):
+                return []
+            if re.fullmatch(r"```(?:sh|bash)?", stripped):
+                in_block = True
+        elif line.startswith(LOCAL_HEADING):
+            in_section = True
+    return commands
+
+
 def run_checks(checks: list[str], bwrap: list[str], env: dict[str, str]) -> tuple[str, list[str]]:
-    """在隔離環境中跑必要檢查，回傳給說明檔的摘要（結束代碼與輸出末段），以及失敗的檢查。"""
+    """在隔離環境中跑檢查，回傳給說明檔的摘要（結束代碼與輸出末段），以及失敗的檢查。"""
     parts, failed = [], []
     for check in checks:
         try:
@@ -145,6 +172,8 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--keep", action="store_true", help="結束後保留隔離工作區")
     parser.add_argument("--brief-only", action="store_true", help="只組說明檔，不執行審查者")
+    parser.add_argument("--full", action="store_true",
+                        help="改跑完整檢查（git config 的 workflow.check），不跑工作票的局部驗證")
     args = parser.parse_args()
     if args.round < 1:
         parser.error("--round 從 1 開始")
@@ -154,9 +183,17 @@ def main() -> int:
     config = json.loads((HERE / "cli-agents.json").read_text(encoding="utf-8"))
     agent = config["agents"][args.agent]
     repo = Path(git("rev-parse", "--show-toplevel", cwd=Path.cwd()))
-    checks_declared = repo_config(repo, "workflow.check")
-    if not checks_declared:
-        raise SystemExit("review-sandbox: 本 repo 未宣告必要檢查，請以 git config --add workflow.check '<指令>' 設定")
+    if args.full:
+        checks_declared = repo_config(repo, "workflow.check")
+        if not checks_declared:
+            raise SystemExit("review-sandbox: 本 repo 未宣告完整檢查，請以 git config --add workflow.check '<指令>' 設定")
+        checks_kind = "完整檢查（workflow.check）"
+    else:
+        checks_declared = local_checks(args.ticket.read_text(encoding="utf-8"))
+        if not checks_declared:
+            raise SystemExit(f"review-sandbox: 工作票沒有「{LOCAL_HEADING}」一節的指令區塊；"
+                             "請照 WORKFLOW.md「TDD 證據」記下本票的局部驗證指令，或加 --full 跑完整檢查")
+        checks_kind = "本票的局部驗證（工作票「局部驗證」一節）"
     rev = git("rev-parse", args.rev, cwd=repo)
     base_rev = git("rev-parse", args.base, cwd=repo)
     diff = git("diff", f"{base_rev}..{rev}", cwd=repo)
@@ -191,13 +228,13 @@ def main() -> int:
     progress.write_text(previous + "\n" if previous else "", encoding="utf-8")
     checks, failed_checks = run_checks(checks_declared, bwrap, env)
     if git("status", "--porcelain", "--untracked-files=no", cwd=work):
-        print(f"review-sandbox: 必要檢查改了被追蹤的檔案，工作區保留在 {base}", file=sys.stderr)
+        print(f"review-sandbox: 檢查改了被追蹤的檔案，工作區保留在 {base}", file=sys.stderr)
         return 4
     text = compose_brief({
         "TICKET_ID": args.ticket.name.split("-", 1)[0],
         "ROUND": str(args.round),
         "REV": rev, "REV_SHORT": rev[:7], "BASE": base_rev, "BASE_SHORT": base_rev[:7],
-        "CHECKS": checks,
+        "CHECKS": checks, "CHECKS_KIND": checks_kind,
         "TICKET": args.ticket.read_text(encoding="utf-8").strip(),
         # 擋關條件只取說明與表格：之後寫 backlog 的指示是給實作者的，審查者只需列為建議。
         "BLOCKING_RULES": workflow_section("擋關條件", paragraphs=2),
@@ -254,8 +291,8 @@ def main() -> int:
         args.out.write_text(output, encoding="utf-8")
         incomplete.unlink(missing_ok=True)
         if failed_checks:
-            # 必要檢查失敗不因「偶發」而放行：審查報告照寫，但以獨立的結束代碼讓呼叫端擋下。
-            print("review-sandbox: 必要檢查未過：" + "；".join(failed_checks), file=sys.stderr)
+            # 檢查失敗不因「偶發」而放行：審查報告照寫，但以獨立的結束代碼讓呼叫端擋下。
+            print("review-sandbox: 檢查未過：" + "；".join(failed_checks), file=sys.stderr)
             code = CHECKS_FAILED
     else:
         reason = {124: f"逾時（{args.timeout} 秒）", 5: "報告是空的"}.get(code, f"審查者結束代碼 {code}")
