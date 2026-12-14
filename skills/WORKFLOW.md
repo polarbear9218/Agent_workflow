@@ -21,6 +21,8 @@
 - 大小：一個可觀察的行為，經過一個測試 seam，diff 約 300 行以內；超過就拆。
 - `Status:` 值：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。
 - **驗收標準經使用者核准，票才是 `ready-for-agent`。**
+- Test Case（含開發用測試）只驗證產品的需求與行為。開發與 CI 用的工具（腳本、Docker／Compose 設定）不寫成 Test Case：
+  它們的可靠性由 CI 的檢查本身或 README 的步驟承擔。
 - 測試的分工（不重複寫同一件事）：
   - 同一份測試符合條件時，可以同時用於 TDD、正式 Test Case 與回歸驗證。athena CLI 的 Test Case（`tests/athena/` 的
     `Athena-xxxxx`）以子程序執行 athena、從外部檢查產出，維持這個模式，不另外複製一份驗收測試。
@@ -36,7 +38,7 @@
 2. 開工前在 `## 驗收結果` 列出 **Test Case**：每列是要新增或修改的一個 Test Case，寫它的編號與標題（先取好下一個可用的
    編號，例如 `Athena-00098`；沒有編號的開發用測試寫路徑與函式名稱）、輸入、預期結果與測試邊界（哪個 seam、哪種測試）。
    不必一次寫完所有測試程式。逐條對照工作票的範圍與驗收標準：每個可驗證的行為要求至少對應一個 Test Case
-   （一個 Test Case 可以涵蓋多條要求）。不寫成 Test Case 的項目另列在**其他驗證**，寫驗證方式（例如局部驗證中的指令）
+   （一個 Test Case 可以涵蓋多條要求）；每個 Test Case 都要對應到產品的需求或行為，對應不到的不寫成 Test Case。不寫成 Test Case 的項目另列在**其他驗證**，寫驗證方式（例如局部驗證中的指令）
    與理由；檔案位置、工作分支這類流程要求，不必硬轉成產品測試。
 3. 用 `mp-tdd` 逐一對每個 Test Case 完成 Red → Green →（需要時）Refactor，再進入下一個；證據見「TDD 證據」。
 4. 跑本票的**局部驗證**（見「驗證範圍」），通過後 commit 到工作分支。**一張票一個 commit**：測試與實作同一個
